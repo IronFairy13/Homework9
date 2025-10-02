@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
         with:
           submodules: true
 
@@ -45,7 +45,6 @@ jobs:
           -DCMAKE_TOOLCHAIN_FILE=build/conan_toolchain.cmake \
           -DCMAKE_BUILD_TYPE=Release
 
-
       - name: Build
         run: cmake --build build --config Release
 
@@ -58,8 +57,11 @@ jobs:
       - name: Find generated .deb
         id: find_deb
         run: |
-          # Ищем пакет, собранный CPack для нового имени пакета "async"
-          DEB_PATH=$(find build -maxdepth 1 -name "async-0.1.*.deb" | head -n1)
+          DEB_PATH=$(find build -maxdepth 1 -name "async-0.1.*.deb" | head -n1 || true)
+          if [ -z "$DEB_PATH" ]; then
+            echo "❌ .deb пакет не найден в каталоге build/"
+            exit 1
+          fi
           DEB_FILE=$(basename "$DEB_PATH")
           echo "deb_path=$DEB_PATH" >> $GITHUB_OUTPUT
           echo "deb_file=$DEB_FILE" >> $GITHUB_OUTPUT
@@ -67,20 +69,10 @@ jobs:
       - name: Create/Update GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.run_number }}     
-          name: Release ${{ github.run_number }}
+          tag_name: v0.1.${{ github.run_number }}
+          name: Release v0.1.${{ github.run_number }}
           files: ${{ steps.find_deb.outputs.deb_path }}
           generate_release_notes: true
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload .deb to Release
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: ${{ steps.find_deb.outputs.deb_path }}
-          asset_name: ${{ steps.find_deb.outputs.deb_file }}
-          asset_content_type: application/vnd.debian.binary-package
