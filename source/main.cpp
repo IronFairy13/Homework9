@@ -1,16 +1,7 @@
 
-#include "parser.hpp"
-#include "subscriber_async.hpp"
-#include "dispatcher.hpp"
-#include <chrono>
+#include "async/async.h"
 #include <iostream>
 #include <string>
-
-static std::time_t now_epoch_seconds()
-{
-  using clock = std::chrono::system_clock;
-  return std::chrono::system_clock::to_time_t(clock::now());
-}
 
 int main(int argc, char *argv[])
 {
@@ -29,20 +20,26 @@ int main(int argc, char *argv[])
   catch (...)
   {
     std::cerr << "Invalid N\n";
+    return 1;
   }
 
-  Dispatcher::instance().start();
+  if (N == 0)
+  {
+    std::cerr << "Invalid N\n";
+    return 1;
+  }
 
-  Batcher batcher(N);
-  batcher.subscribe(std::make_shared<AsyncSubscriber>());
+  auto handle = async::connect(N);
 
   std::string line;
   while (std::getline(std::cin, line))
   {
-    batcher.feed(line, now_epoch_seconds());
+    std::string payload = line;
+    payload.push_back('\n');
+    async::receive(handle, payload.data(), payload.size());
   }
-  batcher.finish();
-  Dispatcher::instance().stop();
+
+  async::disconnect(handle);
 
   return 0;
 }
